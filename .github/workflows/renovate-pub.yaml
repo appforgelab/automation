@@ -15,6 +15,10 @@ on:
         description: Refresh lockfiles instead of updating direct dependencies
         type: boolean
         default: false
+    secrets:
+      RENOVATE_PRIVATE_KEY:
+        description: GitHub App private key from renovate-live, required only for live runs
+        required: false
 
 permissions:
   contents: read

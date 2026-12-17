@@ -37,6 +37,8 @@ jobs:
       flutter-version: ${{ vars.FLUTTER_VERSION }}
       live: ${{ github.event_name == 'schedule' || inputs.live }}
       maintenance: ${{ inputs.maintenance || false }}
+    secrets:
+      RENOVATE_PRIVATE_KEY: ${{ secrets.RENOVATE_PRIVATE_KEY }}
 ```
 
 Manual runs default to a read-only full preview using the caller's GitHub
@@ -46,9 +48,11 @@ Only scheduled and manually dispatched runs can write.
 For live runs, install a GitHub App on the consumer with contents and pull
 requests **write**, and issues, checks and commit statuses **read**. In that
 repository, restrict the `renovate-live` environment to the default branch and
-set its `RENOVATE_CLIENT_ID` variable and `RENOVATE_PRIVATE_KEY` secret. Do not
-pass inherited secrets. The job mints a token for the caller only. Keep secrets
-out of CI jobs that execute code from bot PRs.
+set its `RENOVATE_CLIENT_ID` variable and `RENOVATE_PRIVATE_KEY` secret. Keep
+the key only in that environment and pass it by name as shown above, not via
+`secrets: inherit`. Preview-only callers can omit the `secrets` block.
+The live job mints a token for the caller only. Keep secrets out of CI jobs
+that execute code from bot PRs.
 
 Renovate discovers Dart and Flutter projects automatically. Use checked-in
 `pubspec.lock` files and keep relative path dependencies inside the repository.
