@@ -1,0 +1,119 @@
+name: Renovate Pub
+
+on:
+  workflow_call:
+    inputs:
+      flutter-version:
+        description: Exact stable Flutter version, including its bundled Dart SDK
+        type: string
+        required: true
+      live:
+        description: Create or refresh pull requests instead of previewing
+        type: boolean
+        default: false
+      maintenance:
+        description: Refresh lockfiles instead of updating direct dependencies
+        type: boolean
+        default: false
+    secrets:
+      RENOVATE_PRIVATE_KEY:
+        description: GitHub App private key from renovate-live, required only for live runs
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: renovate-pub
+  cancel-in-progress: false
+
+env:
+  PUB_MAINTENANCE: ${{ inputs.maintenance }}
+  FLUTTER_VERSION: ${{ inputs.flutter-version }}
+
+jobs:
+  preview:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !inputs.live
+    runs-on: blacksmith-2vcpu-ubuntu-2204
+    timeout-minutes: 30
+    steps:
+      # The Flutter action interpolates the version into its setup shell.
+      - &check
+        name: Check SDK version and workflow identity
+        env:
+          SOURCE_SHA: ${{ job.workflow_sha }}
+          SOURCE_REPO: ${{ job.workflow_repository }}
+        run: |
+          [[ "$FLUTTER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ -n "$SOURCE_REPO" && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+
+      # Check out this workflow's exact revision, never the caller's scripts.
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+
+      - &flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ inputs.flutter-version }}
+
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          package-manager-cache: false
+
+      - &install
+        name: Verify SDK and install Renovate
+        run: |
+          set -euo pipefail
+          # A first invocation can append the analytics notice to the JSON.
+          flutter --disable-analytics >/dev/null
+          flutter --version --machine | jq -e --arg version "$FLUTTER_VERSION" '
+            select(.frameworkVersion == $version) | {frameworkVersion, dartSdkVersion}'
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund renovate@45.39.1
+          "$RUNNER_TEMP/tools/node_modules/.bin/renovate-config-validator" --strict "$PWD/pub/config.cjs"
+
+      - name: Preview Pub updates
+        env:
+          RENOVATE_TOKEN: ${{ github.token }}
+        run: pub/run.sh --dry-run=full
+
+  live:
+    if: >-
+      inputs.live && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    environment: renovate-live
+    permissions:
+      contents: read
+    runs-on: blacksmith-2vcpu-ubuntu-2204
+    timeout-minutes: 30
+    steps:
+      - *check
+      - *checkout
+      - *flutter
+      - *node
+      - *install
+
+      - name: Mint a token for the caller repository only
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: read
+          permission-checks: read
+          permission-statuses: read
+
+      - name: Create or refresh Pub pull requests
+        env:
+          RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
+        run: pub/run.sh
