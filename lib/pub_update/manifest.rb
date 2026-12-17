@@ -69,7 +69,8 @@ module PubUpdate
     end
 
     def dependencies(section)
-      entries = @data.fetch(section, {})
+      entries = @data[section]
+      return {} if entries.nil?
       raise Error, "Invalid dependency section" unless entries.is_a?(Hash)
 
       entries

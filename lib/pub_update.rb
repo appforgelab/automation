@@ -34,7 +34,10 @@ module PubUpdate
       manifest = Manifest.new(original.fetch(path))
       packages = locked_packages(original.fetch(lock), dir)
       current = hosted_version(packages, update.name)
-      if (Manifest.parts(current) <=> Manifest.parts(update.target)).positive?
+      # Pub orders a build above the same plain release. Targets are always plain.
+      release = current.partition("+").first
+      if (Manifest.parts(release) <=> Manifest.parts(update.target)).positive? ||
+         (release == update.target && current != release)
         raise Error, "Would downgrade #{update.name}"
       end
 
@@ -111,7 +114,7 @@ module PubUpdate
     def hosted_version(packages, name)
       entry = packages[name]
       unless entry && entry["source"] == "hosted" && entry.dig("description", "name") == name &&
-             /\A\d+\.\d+\.\d+\z/ === entry["version"]
+             /\A\d+\.\d+\.\d+(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z/ === entry["version"]
         raise Error, "Expected a locked pub.dev version of #{name}"
       end
       entry["version"]

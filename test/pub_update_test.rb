@@ -73,6 +73,31 @@ class PubUpdateTest < Minitest::Test
     assert_match(/constraint changed/, assert_raises(PubUpdate::Error) { preview(head, other) }.message)
   end
 
+  def test_empty_dependency_sections_in_root_and_local_package
+    empty_dev = manifest.sub("  generator: '^1.0.0'", "  # no dev dependencies")
+    write("app/pubspec.yaml", empty_dev)
+    write("shared/pubspec.yaml", header("shared") + "dependencies:\n")
+    solve
+    base = commit
+    updated = empty_dev.sub("widget: ^1.0.0", "widget: ^1.1.0")
+    write("app/pubspec.yaml", updated)
+    assert_equal updated, preview(commit, base).files.fetch("app/pubspec.yaml")
+  end
+
+  def test_locked_build_is_newer_than_plain_release_but_older_than_next_minor
+    package("widget", "1.1.0+1", "generator: ^1.1.0")
+    write("app/pubspec.yaml", manifest(widget: "1.1.0+1"))
+    solve
+    write("app/pubspec.yaml", manifest)
+    base = commit
+
+    error = assert_raises(PubUpdate::Error) { preview(propose(widget: "^1.1.0"), base) }
+    assert_match(/downgrade/, error.message)
+    result = preview(propose(widget: "^1.2.0"), base)
+    lock = YAML.safe_load(result.files.fetch("app/pubspec.lock"))
+    assert_equal "1.2.0", lock.dig("packages", "widget", "version")
+  end
+
   def test_refuses_to_downgrade_a_newer_locked_version
     head = propose(widget: "^1.1.0")
     git("checkout", "-q", @start)
