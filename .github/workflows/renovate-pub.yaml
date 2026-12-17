@@ -69,6 +69,8 @@ jobs:
         name: Verify SDK and install Renovate
         run: |
           set -euo pipefail
+          # A first invocation can append the analytics notice to the JSON.
+          flutter --disable-analytics >/dev/null
           flutter --version --machine | jq -e --arg version "$FLUTTER_VERSION" '
             select(.frameworkVersion == $version) | {frameworkVersion, dartSdkVersion}'
           npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund renovate@45.39.1
