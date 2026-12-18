@@ -20,7 +20,7 @@ module.exports = {
   branchPrefix: prefix,
   branchPrefixOld: prefix,
   rebaseWhen: "behind-base-branch",
-  prConcurrentLimit: 3,
+  prConcurrentLimit: 1,
   prHourlyLimit: 0,
   rangeStrategy: "bump",
   lockFileMaintenance: { enabled: maintenance, schedule: ["at any time"] },
